@@ -67,7 +67,9 @@ function migrate(s) {
   return s;
 }
 
-export async function loadState() {
+export async function loadState(hot) {
+  // state handed back by the artifact host after a live republish
+  if (hot && hot.v) return { state: migrate(JSON.parse(JSON.stringify(hot))), fresh: false };
   try {
     const raw = await sdk.getItem(KEY);
     if (raw) {

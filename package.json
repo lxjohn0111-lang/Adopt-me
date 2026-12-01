@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "zip": "npm run build && cd dist && zip -r ../pawtopia-crazygames.zip ."
+    "zip": "npm run build && cd dist && zip -r ../pawtopia-crazygames.zip .",
+    "artifact": "node scripts/build-artifact.mjs"
   },
   "dependencies": {
     "three": "0.170.0",

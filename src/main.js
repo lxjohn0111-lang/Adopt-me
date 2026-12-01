@@ -56,11 +56,11 @@ function resolveQuality(q) {
 
 let renderer, scene, camera, sky, water;
 
-async function boot() {
+async function boot(hotState) {
   await progress(0.02);
   await sdk.init();
   sdk.loadingStart();
-  const { state, fresh } = await loadState();
+  const { state, fresh } = await loadState(hotState);
   G.state = state;
   G.fresh = fresh;
   G.quality = resolveQuality(state.settings.quality);
@@ -138,6 +138,8 @@ async function boot() {
   }, 900);
   setTimeout(() => { if (G.state.onboard >= ONBOARD.length && loginClaimable() && !G.modalCount && !G.cinematic) G.ui.open('daily'); }, 5000);
   setInterval(() => G.save(), 15000);
+  // keep progress across live republishes when running as a Claude artifact
+  try { if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => G.state); } catch (e) { /* not hosted */ }
 }
 
 function applyAudio() {
@@ -438,7 +440,11 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => G.save());
 window.addEventListener('beforeunload', () => G.save());
 
-boot().catch((e) => {
-  console.error(e);
-  tipEl.textContent = 'Oops! Something went wrong loading the game. Please refresh.';
-});
+function start(data) {
+  boot(data && data.v ? data : null).catch((e) => {
+    console.error(e);
+    tipEl.textContent = 'Oops! Something went wrong loading the game. Please refresh.';
+  });
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
