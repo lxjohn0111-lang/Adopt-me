@@ -1,0 +1,20 @@
+{
+  "name": "pawtopia",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Pawtopia - adopt, hatch, raise and collect pets in a cozy 3D island town. Built for CrazyGames.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "zip": "npm run build && cd dist && zip -r ../pawtopia-crazygames.zip ."
+  },
+  "dependencies": {
+    "three": "0.170.0",
+    "@fontsource/fredoka": "5.1.0"
+  },
+  "devDependencies": {
+    "vite": "6.0.7"
+  }
+}
