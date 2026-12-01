@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { G, emit } from './ctx.js';
 import { Batch, staticMaterial, signMesh } from '../gfx/builder.js';
 import { local } from '../world/buildings.js';
+import * as Props from '../world/props.js';
 import { buildFurniture } from '../models/furniture.js';
 import { FURNITURE, WALLPAPERS, FLOORS, HOUSE_TIERS } from '../data/items.js';
 import { uid, clamp, esc } from '../util.js';
@@ -94,6 +95,33 @@ export class House {
     const yard = new THREE.Mesh(new THREE.CircleGeometry(60, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#7ed957' }));
     yard.position.set(IX, -0.31, IZ); yard.receiveShadow = true;
     g.add(yard);
+    // a little garden around the house so the view isn't empty
+    if (!this.yardMesh) {
+      const yb = new Batch(), yf = new Batch();
+      const YW = { main: yb, flat: yf, glow: yb, glass: yb, h: () => -0.3, circle: () => {}, canopy: null, box: () => {}, lights: [] };
+      const rnd = Math.random;
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2 + rnd() * 0.15, r = 24 + rnd() * 14;
+        const x = IX + Math.cos(a) * r, z = IZ + Math.sin(a) * r;
+        if (i % 3 === 0) Props.treePine(YW, x, z, 0.9 + rnd() * 0.5);
+        else if (i % 5 === 0) Props.treeBlossom(YW, x, z, 0.9 + rnd() * 0.4);
+        else Props.treeRound(YW, x, z, 0.9 + rnd() * 0.5);
+      }
+      for (let i = 0; i < 40; i++) {
+        const a = rnd() * Math.PI * 2, r = 17 + rnd() * 8;
+        const x = IX + Math.cos(a) * r, z = IZ + Math.sin(a) * r;
+        if (i % 2) Props.flowers(YW, x, z, 4, 1); else Props.bush(YW, x, z, 0.6 + rnd() * 0.4);
+      }
+      const fr = 19;
+      for (let i = 0; i < 16; i++) {
+        const a0 = (i / 16) * Math.PI * 2, a1 = ((i + 1) / 16) * Math.PI * 2;
+        Props.fenceLine(YW, IX + Math.cos(a0) * fr, IZ + Math.sin(a0) * fr, IX + Math.cos(a1) * fr, IZ + Math.sin(a1) * fr, '#ffffff');
+      }
+      const g1 = yb.build(staticMaterial()), g2 = yf.build(staticMaterial({ flatShading: true }));
+      g1.castShadow = g2.castShadow = true;
+      this.yardMesh = new THREE.Group(); this.yardMesh.add(g1, g2);
+    }
+    g.add(this.yardMesh);
     const base = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 0.6, d + 2), new THREE.MeshLambertMaterial({ color: '#d8d2c8' }));
     base.position.set(IX, -0.31, IZ); base.receiveShadow = true;
     g.add(base);

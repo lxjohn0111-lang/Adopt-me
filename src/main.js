@@ -328,7 +328,7 @@ G.fuse = (uids) => {
 G.resetAll = () => { wipeState(); G.state = null; setTimeout(() => location.reload(), 100); };
 G.applyQuality = () => {};
 
-// click on a pet = head pat; click on a shopkeeper = open their shop
+// click/tap on a pet = head pat
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 input.clickHandlers.push((x, y) => {
   if (G.buildMode || G.modalCount || G.cinematic) return;
@@ -336,16 +336,25 @@ input.clickHandlers.push((x, y) => {
   ray.setFromCamera(mouse, camera);
   const targets = G.pets.filter((p) => !p.riding).map((p) => p.model);
   const hits = ray.intersectObjects(targets, true);
+  let ent = null;
   if (hits.length) {
     let o = hits[0].object;
     while (o && !o.userData.entity) o = o.parent;
-    if (o && o.userData.entity) {
-      const ent = o.userData.entity;
-      if (ent.isEgg) { sfx('wobble'); G.fx.burst(ent.pos, 'sparkle', 6); return; }
-      ent.pat();
-      if (!G.patT || G.time - G.patT > 2) { G.patT = G.time; }
+    if (o) ent = o.userData.entity;
+  }
+  if (!ent) {
+    // forgiving fallback: closest pet on screen within ~60px
+    let bd = 60;
+    for (const p of G.pets) {
+      if (p.riding) continue;
+      const v = p.pos.clone(); v.y += 0.5; v.project(camera);
+      const d = Math.hypot((v.x * 0.5 + 0.5) * window.innerWidth - x, (-v.y * 0.5 + 0.5) * window.innerHeight - y);
+      if (v.z < 1 && d < bd) { bd = d; ent = p; }
     }
   }
+  if (!ent) return;
+  if (ent.isEgg) { sfx('wobble'); G.fx.burst(ent.pos, 'sparkle', 6); return; }
+  ent.pat();
 });
 
 // ---------------------------------------------------------------- main loop

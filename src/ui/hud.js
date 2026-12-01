@@ -371,6 +371,7 @@ export function navigateTo(pos, label) {
 
 // ---------------------------------------------------------------- level up
 export function levelUp(level, coins, gems, unlock) {
+  document.querySelectorAll('.lvup').forEach((e) => e.remove());
   const d = document.createElement('div');
   d.className = 'lvup';
   d.innerHTML = `<div class="muted" style="font-weight:700;font-size:16px">LEVEL UP!</div><div class="n">${level}</div><h3>You're now level ${level}!</h3>
