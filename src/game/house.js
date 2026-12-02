@@ -86,7 +86,8 @@ export class House {
   // ------------------------------------------------ interior
   buildInterior() {
     const g = this.interior;
-    for (const c of [...g.children]) if (c !== this.furnGroup) g.remove(c);
+    // keep the furniture group and any build-mode helpers alive across rebuilds
+    for (const c of [...g.children]) if (c !== this.furnGroup && c !== this.ghost && c !== this.grid) g.remove(c);
     this.walls = [];
     const T = this.tier, w = T.w, d = T.d;
     const floorC = (FLOORS.find((f) => f.id === G.state.house.floor) || FLOORS[0]).color;
@@ -264,8 +265,10 @@ export class House {
   }
 
   // ------------------------------------------------ enter / exit
-  enter() {
-    sdk.midgame();
+  enter(skipAd) {
+    if (G.inHouse) return;
+    if (!skipAd) sdk.midgame();
+    if (G.player.mount && G.player.mount.rec.fly) G.player.flying = false;
     G.inHouse = true;
     this.interior.visible = true;
     G.player.teleport(this.spawnPos.x, this.spawnPos.z, 0);
@@ -439,6 +442,15 @@ export class House {
     // re-center furniture inside new bounds
     this.buildInterior();
     this.buildExterior();
+    if (this.grid) {
+      // resize the build grid to the new floor
+      this.interior.remove(this.grid);
+      const n = Math.max(this.tier.w, this.tier.d);
+      this.grid = new THREE.GridHelper(n, n, '#ffffff', '#ffffff');
+      this.grid.material.transparent = true; this.grid.material.opacity = 0.25;
+      this.grid.position.set(IX, 0.02, IZ);
+      this.interior.add(this.grid);
+    }
     if (G.inHouse) G.player.teleport(this.spawnPos.x, this.spawnPos.z, 0);
   }
 }

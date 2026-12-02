@@ -80,8 +80,13 @@ export function hasTask(type) {
 
 export function feedTask(task, itemId) {
   const item = ITEMS[itemId];
+  const ent = task.ent;
   if (!item || !(G.state.items[itemId] > 0)) return false;
-  if (task.ent.busy) return false;
+  if (ent.hatched || task.feeding || !ent.tasks.includes(task) || !G.pets.includes(ent)) return false;
+  if (ent.busy && ent.busy.prop) { G.ui && G.ui.toast('Your pet is still eating!', { color: '#ffcf3a' }); return false; }
+  // a furniture/zone animation can be interrupted by feeding
+  ent.busy = null;
+  if (ent.fetch) ent.cancelFetch();
   G.state.items[itemId]--;
   if (G.state.items[itemId] <= 0) delete G.state.items[itemId];
   task.feeding = true;
@@ -95,6 +100,7 @@ export function feedTask(task, itemId) {
 
 export function completeTask(task, bonus = 1) {
   const ent = task.ent;
+  if (ent.hatched) return;
   const i = ent.tasks.indexOf(task);
   if (i < 0) return;
   ent.tasks.splice(i, 1);
@@ -113,7 +119,7 @@ export function completeTask(task, bonus = 1) {
   emit('task', task.type);
   emit('task_' + task.type, ent);
   if (ent.isEgg) {
-    rec.prog++;
+    rec.prog = Math.min(rec.need, rec.prog + 1);
     if (rec.prog >= rec.need) {
       G.hatchEgg(ent);
     } else G.ui && G.ui.toast(`🥚 Egg ${rec.prog}/${rec.need} — it's wiggling!`, { color: '#9cff8a' });
@@ -156,6 +162,7 @@ export function updateTasks(dt) {
   const pl = G.player;
   let ringOn = false;
   for (const ent of G.pets) {
+    if (ent.hatched) continue; // hatching eggs are frozen until their reveal finishes
     // expire
     for (const t of ent.tasks.slice()) if (G.time > t.expires && !t.feeding) {
       ent.tasks.splice(ent.tasks.indexOf(t), 1);
@@ -165,7 +172,9 @@ export function updateTasks(dt) {
     // spawn
     ent.nextTask -= dt;
     const max = ent.isEgg ? 2 : MAX_TASKS;
-    if (ent.nextTask <= 0 && !G.onboardHold) {
+    // the tutorial scripts the starter egg's first needs; every other pet behaves normally
+    const held = G.onboardHold && ent.isEgg && ent.rec.starter;
+    if (ent.nextTask <= 0 && !held) {
       ent.nextTask = ent.isEgg ? 14 + Math.random() * 10 : 20 + Math.random() * 16;
       if (ent.tasks.length < max) spawnTask(ent);
     }
@@ -188,8 +197,9 @@ export function updateTasks(dt) {
       }
       if (active) {
         t.prog = Math.min(1, t.prog + dt / def.dur);
-        if (active.furn && !ent.busy && !ent.riding) {
+        if (active.furn && !ent.busy && !ent.riding && !ent.fetch) {
           ent.doBusy(def.anim || 'happy', def.dur * (1 - t.prog) + 0.1, active.furn.x, active.furn.z);
+          ent.busy.task = t;
           if (def.furn === 'dirty') G.fx.burst(active.furn, 'bubbles', 6);
         }
         if (!active.furn && Math.random() < dt * 2) G.fx.burst(ent.pos, def.anim === 'sleep' ? 'zzz' : 'sparkle', 1, { color: '#7dffd6' });
@@ -199,7 +209,15 @@ export function updateTasks(dt) {
           ringMat.uniforms.uP.value = t.prog;
           ringMat.uniforms.uT.value = G.time;
         }
-        if (t.prog >= 1) { if (ent.busy && !t.feeding) ent.busy = null; completeTask(t); break; }
+        if (t.prog >= 1) {
+          // only stop the animation that belongs to this task (never an ongoing meal)
+          if (ent.busy && ent.busy.task === t) ent.busy = null;
+          completeTask(t);
+          break;
+        }
+      } else if (ent.busy && ent.busy.task === t) {
+        // walked away from the furniture: the pet stops and follows again
+        ent.busy = null;
       }
     }
   }

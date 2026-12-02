@@ -23,6 +23,7 @@ export const G = {
   dayT: 0.32,         // 0..1 time of day (0.25 sunrise, 0.5 noon, 0.75 sunset)
   night: 0,           // 0 day .. 1 night
   interactables: [],  // {pos, r, label, icon, use(), cond()}
+  pendingReveal: new Set(), // pet uids whose hatch reveal hasn't played yet
 };
 
 const listeners = {};

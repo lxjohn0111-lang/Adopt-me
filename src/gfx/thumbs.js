@@ -5,17 +5,16 @@ import { buildEgg } from '../models/egg.js';
 import { buildFurniture } from '../models/furniture.js';
 import { buildHat } from '../models/hats.js';
 
-let renderer = null, scene, camera;
-const cache = new Map();
-
-export function fxRenderer() {
-  if (renderer) return { renderer, scene, camera };
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+// Two separate renderers: one for UI portraits, one for the hatch cinematic.
+// Sharing one used to let a portrait render resize the cinematic canvas or
+// capture the hatching pet inside a cached thumbnail.
+function makeCtx(preserve) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: preserve });
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.setClearColor(0x000000, 0);
-  scene = new THREE.Scene();
+  const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight('#ffffff', '#b0a8d0', 1.4));
   const d = new THREE.DirectionalLight('#ffffff', 2.0);
   d.position.set(2, 4, 3);
@@ -23,8 +22,19 @@ export function fxRenderer() {
   const r = new THREE.DirectionalLight('#bfe0ff', 0.8);
   r.position.set(-3, 2, -2);
   scene.add(r);
-  camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
   return { renderer, scene, camera };
+}
+let thumbCtx = null, cineCtx = null;
+let renderer, scene, camera;
+const cache = new Map();
+export function fxRenderer() {
+  if (!thumbCtx) { thumbCtx = makeCtx(true); ({ renderer, scene, camera } = thumbCtx); }
+  return thumbCtx;
+}
+export function cineRenderer() {
+  if (!cineCtx) cineCtx = makeCtx(false);
+  return cineCtx;
 }
 
 const box = new THREE.Box3(), size = new THREE.Vector3(), center = new THREE.Vector3();

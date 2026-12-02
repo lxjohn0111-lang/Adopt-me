@@ -21,7 +21,8 @@ export function initInput(canvas) {
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-    if (GAME_KEYS.has(e.code)) e.preventDefault(); // stop the CrazyGames page from scrolling
+    // stop the CrazyGames page from scrolling (menus keep normal keyboard scrolling)
+    if (GAME_KEYS.has(e.code) && !(G.modalCount > 0 && e.code.startsWith('Arrow'))) e.preventDefault();
     if (!e.repeat) {
       if (e.code === 'Space') input.actions.add('jump');
       if (e.code === 'KeyE' || e.code === 'Enter') input.actions.add('interact');

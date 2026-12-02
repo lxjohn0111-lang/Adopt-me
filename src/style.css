@@ -388,8 +388,8 @@ input { font-family: inherit; }
 .hatch-rarity { font-size: clamp(40px, 8vw, 86px); font-weight: 700; color: var(--rc); -webkit-text-stroke: 3px #fff; text-shadow: 0 6px 0 var(--ink), 0 0 40px var(--rc); }
 .hatch-name { font-size: clamp(24px, 4vw, 42px); font-weight: 700; color: #fff; -webkit-text-stroke: 1.5px var(--ink); text-shadow: 0 4px 0 var(--ink); margin-top: -1vh; }
 .hatch-new { position: absolute; top: 18%; right: 22%; background: var(--red); color: #fff; font-weight: 700; font-size: 22px; padding: 4px 14px; border-radius: 12px; border: 3px solid #fff; transform: rotate(12deg); box-shadow: 0 4px 0 var(--ink); }
-.hatch-form { display: flex; gap: 8px; pointer-events: auto; }
-.hatch-overlay.show-form .hatch-form { opacity: 1; animation: pin .4s cubic-bezier(.2,1.4,.4,1); }
+.hatch-form { display: flex; gap: 8px; pointer-events: none; visibility: hidden; }
+.hatch-overlay.show-form .hatch-form { visibility: visible; pointer-events: auto; opacity: 1; animation: pin .4s cubic-bezier(.2,1.4,.4,1); }
 .hatch-form input { width: min(300px, 60vw); border: 4px solid var(--ink); border-radius: 14px; padding: 10px 14px; font-size: 18px; font-weight: 600; }
 .hatch-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 5; }
 .hatch-overlay.flash .hatch-flash { animation: flash .7s; }

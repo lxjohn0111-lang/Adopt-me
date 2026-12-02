@@ -70,7 +70,11 @@ export function openModal(o) {
     sfx('click');
     if (o.onAct) o.onAct(act, a.dataset, m, a);
   });
-  el.addEventListener('keydown', (e) => e.stopPropagation());
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); m.close(); return; }
+    // typing in a text field must never reach the game controls
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) e.stopPropagation();
+  });
   ui.appendChild(el);
   stack.push(m);
   G.modalCount++;

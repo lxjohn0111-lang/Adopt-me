@@ -96,7 +96,22 @@ export class PetEntity {
     this.busy.prop = g;
   }
 
+  cancelFetch() {
+    if (this.fetch) { G.scene.remove(this.fetch.toy); this.fetch = null; }
+  }
+
+  // Stop whatever the pet is doing (used when riding, unequipping, teleporting).
+  // A meal in progress finishes instantly so its task still completes.
+  clearActivities() {
+    this.cancelFetch();
+    const b = this.busy;
+    this.busy = null;
+    if (b && b.prop) G.scene.remove(b.prop);
+    if (b && b.onDone) { try { b.onDone(); } catch (e) { console.error(e); } }
+  }
+
   startFetch(toyPos, toyId) {
+    if (this.fetch || this.riding || this.hatched) return;
     const toy = buildToy(toyId);
     toy.position.copy(toyPos);
     G.scene.add(toy);
@@ -139,6 +154,7 @@ export class PetEntity {
         this.vel.x = damp(this.vel.x, (dx / d) * sp, 8, dt);
         this.vel.z = damp(this.vel.z, (dz / d) * sp, 8, dt);
         this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+        if (G.inHouse) G.house.resolve(this.pos, 0.4); else G.world.resolve(this.pos, 0.4, 1);
         this.yaw = angleDamp(this.yaw, Math.atan2(dx, dz), 12, dt);
         speed = 1.4;
       }
@@ -216,7 +232,8 @@ export class PetEntity {
 
   dispose() {
     G.scene.remove(this.model);
-    if (this.fetch) G.scene.remove(this.fetch.toy);
+    this.cancelFetch();
     if (this.busy && this.busy.prop) G.scene.remove(this.busy.prop);
+    this.busy = null;
   }
 }

@@ -79,7 +79,14 @@ export const sdk = {
   },
 
   // Rewarded ad. Resolves true only when the player watched it fully.
+  // Single-flight: a second request while one is running resolves false,
+  // so double clicks can never grant a reward twice.
   rewarded() {
+    if (this.rewardBusy) return Promise.resolve(false);
+    this.rewardBusy = true;
+    return this._rewarded().finally(() => { this.rewardBusy = false; });
+  },
+  _rewarded() {
     return new Promise((resolve) => {
       const s = api();
       if (!this.ready || !s || !s.ad) {

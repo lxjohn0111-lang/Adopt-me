@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { G, emit } from './ctx.js';
 import { EGGS, SPECIES, RARITY, RARITY_ORDER, speciesOfEgg, featuredEgg } from '../data/pets.js';
 import { weightedPick, pick, easeOutElastic, esc } from '../util.js';
-import { fxRenderer } from '../gfx/thumbs.js';
+import { cineRenderer } from '../gfx/thumbs.js';
+import { setGuide } from './guide.js';
 import { buildEgg } from '../models/egg.js';
 import { buildPet, animatePet } from '../models/pet.js';
 import { newPetRecord, discover, addXP, checkAchievements } from './progress.js';
@@ -26,8 +27,23 @@ export function rollSpecies(eggId, { lucky = false, starter = false } = {}) {
   return pick(pool).id;
 }
 
-let overlay = null;
+// Hatches are queued: if two eggs finish at once, their reveals play one after another.
+const queue = [];
+let playing = false;
+
+// Returns false when this egg can't hatch (already hatching, gone, or not an egg).
+export function canHatch(ent) {
+  return !!(ent && ent.isEgg && !ent.hatched && G.state.eggs.some((e) => e.uid === ent.rec.uid));
+}
+
 export function hatchEgg(ent) {
+  if (!canHatch(ent)) return false;
+  // lock this egg immediately so nothing (remaining tasks, feeding, ads, gems) can hatch it twice
+  ent.hatched = true;
+  ent.tasks.length = 0;
+  ent.busy = null;
+  if (G.guideTask && G.guideTask.ent === ent) { setGuide(null); G.guideTask = null; }
+
   const eggRec = ent.rec;
   const s = G.state;
   const lucky = s.luckyNext;
@@ -48,14 +64,40 @@ export function hatchEgg(ent) {
   addXP(25);
   emit('hatch', pet);
   checkAchievements();
-  playCinematic(eggRec.egg, pet, isNew, () => {
-    G.rebuildPets();
-    const e = G.pets.find((p) => p.rec.uid === pet.uid);
-    if (e) e.rebuild(true);
-    if (!s.firstHatch) { s.firstHatch = true; emit('firsthatch', pet); }
-    G.save();
-    // natural break: show a midgame ad after the celebration (not on the very first hatches)
-    if (s.stats.hatched >= 3) sdk.midgame();
+  G.save();
+  if (G.ui && G.ui.refreshTasks) { G.ui.refreshTasks(); G.ui.refreshPets(); }
+  // the egg stays visible in the world until its own reveal has played
+  ent.revealUid = pet.uid;
+  G.pendingReveal.add(pet.uid);
+  queue.push({ eggId: eggRec.egg, pet, isNew });
+  if (!playing) playNext();
+  return true;
+}
+
+function playNext() {
+  const job = queue.shift();
+  if (!job) {
+    playing = false;
+    G.cinematic = false;
+    if (!G.modalCount) sdk.gameplayStart();
+    // natural break: a midgame ad after the celebration (never on the first hatches)
+    if (G.state.stats.hatched >= 3) sdk.midgame();
+    return;
+  }
+  playing = true;
+  playCinematic(job.eggId, job.pet, job.isNew, () => {
+    try {
+      G.pendingReveal.delete(job.pet.uid);
+      G.rebuildPets();
+      const e = G.pets.find((p) => p.rec.uid === job.pet.uid);
+      if (e) e.rebuild(true);
+      if (!G.state.firstHatch) { G.state.firstHatch = true; emit('firsthatch', job.pet); }
+      G.save();
+    } catch (e) {
+      console.error('after hatch', e);
+    } finally {
+      playNext();
+    }
   });
 }
 
@@ -64,9 +106,8 @@ function playCinematic(eggId, pet, isNew, onDone) {
   const rar = RARITY[sp.r];
   G.cinematic = true;
   sdk.gameplayStop();
-  const { renderer, scene, camera } = fxRenderer();
-  const dom = renderer.domElement;
-  overlay = document.createElement('div');
+  // everything below is local to this cinematic, so overlapping calls can never clash
+  const overlay = document.createElement('div');
   overlay.className = 'hatch-overlay';
   overlay.style.setProperty('--rc', rar.color);
   overlay.innerHTML = `
@@ -85,88 +126,114 @@ function playCinematic(eggId, pet, isNew, onDone) {
     </div>
     <div class="hatch-flash"></div>`;
   document.getElementById('ui').appendChild(overlay);
-  const holder = overlay.querySelector('.hatch-canvas');
-  const sz = Math.min(window.innerWidth, window.innerHeight) * 0.66;
-  renderer.setSize(sz, sz, false);
-  dom.style.width = dom.style.height = sz + 'px';
-  holder.appendChild(dom);
+  const input = overlay.querySelector('.hatch-input');
 
-  const stage = new THREE.Group();
-  scene.add(stage);
-  const egg = buildEgg(eggId);
-  egg.scale.setScalar(2.0);
-  stage.add(egg);
-  const petModel = buildPet({ ...pet, age: 0 }, {});
-  petModel.scale.setScalar(0.001);
-  stage.add(petModel);
-  camera.position.set(0, 1.5, 5.6);
-  camera.lookAt(0, 0.95, 0);
-  const eggMat = egg.userData.mesh.material;
-  eggMat.emissive = new THREE.Color(rar.color);
-  eggMat.emissiveIntensity = 0;
-  const shells = [];
-
-  let t = 0, phase = 0, crackAt = 2.6, wobT = 0, last = performance.now(), raf;
-  const ord = rar.order;
-  overlay.addEventListener('pointerdown', () => { if (phase === 0) { crackAt -= 0.3; wobT = 0; sfx('wobble'); } });
-  function loop() {
-    const now = performance.now();
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    t += dt;
-    if (phase === 0) {
-      const k = Math.min(1, t / crackAt);
-      wobT -= dt;
-      if (wobT <= 0) { wobT = 0.45 - k * 0.3; sfx('wobble'); }
-      egg.rotation.z = Math.sin(t * (8 + k * 30)) * (0.08 + k * 0.32);
-      egg.position.y = Math.abs(Math.sin(t * 10)) * k * 0.15;
-      if (ord >= 2) eggMat.emissiveIntensity = Math.max(0, (k - 0.5) * 2) * (0.6 + 0.4 * Math.sin(t * 20));
-      if (t >= crackAt) {
-        phase = 1; t = 0;
-        sfx('crack');
-        overlay.classList.add('flash');
-        egg.visible = false;
-        // shell pieces fly away
-        for (let i = 0; i < 8; i++) {
-          const sh = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6, 0, Math.PI), eggMat);
-          sh.position.set(0, 1.0, 0);
-          sh.userData.v = new THREE.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 3, (Math.random() - 0.5) * 3);
-          sh.userData.r = new THREE.Vector3(Math.random() * 6, Math.random() * 6, 0);
-          stage.add(sh); shells.push(sh);
-        }
-        setTimeout(() => sfx('reveal', ord), 120);
-        overlay.classList.add('revealed');
-        if (ord >= 3) sdk.happytime();
-        if (ord >= 4) overlay.classList.add('legendary');
-      }
-    } else {
-      const k = Math.min(1, t / 0.9);
-      const s = 1.9 * easeOutElastic(k);
-      petModel.scale.setScalar(Math.max(0.001, s));
-      petModel.rotation.y = t < 1.2 ? (1 - k) * Math.PI * 2 : Math.sin(t * 0.8) * 0.5;
-      animatePet(petModel, dt, { speed: 0, state: t < 2.4 ? 'happy' : 'idle' });
-      for (const sh of shells) {
-        sh.userData.v.y -= 12 * dt;
-        sh.position.addScaledVector(sh.userData.v, dt);
-        sh.rotation.x += sh.userData.r.x * dt; sh.rotation.y += sh.userData.r.y * dt;
-      }
-      if (t > 1.0 && phase === 1) { phase = 2; overlay.classList.add('show-form'); const inp = overlay.querySelector('.hatch-input'); if (inp && !('ontouchstart' in window)) inp.focus({ preventScroll: true }); }
-    }
-    renderer.render(scene, camera);
-    raf = requestAnimationFrame(loop);
-  }
-  loop();
+  let done = false, raf = 0, stage = null, scene = null, safety = 0;
+  const showForm = () => {
+    if (done || overlay.classList.contains('show-form')) return;
+    overlay.classList.add('revealed', 'show-form');
+    if (!('ontouchstart' in window)) { try { input.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  };
   const finish = () => {
-    const name = overlay.querySelector('.hatch-input').value.trim().slice(0, 16);
-    if (name) pet.name = name;
+    if (done) return;
+    done = true;
+    clearTimeout(safety);
     cancelAnimationFrame(raf);
-    scene.remove(stage);
+    const name = input.value.trim().slice(0, 16);
+    if (name) pet.name = name;
+    try { if (scene && stage) scene.remove(stage); } catch (e) { /* ignore */ }
     overlay.remove();
-    overlay = null;
-    G.cinematic = false;
-    sdk.gameplayStart();
     sfx('click');
     onDone();
   };
   overlay.querySelector('.hatch-ok').addEventListener('click', finish);
-  overlay.querySelector('.hatch-input').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(); });
+  input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(); });
+  // whatever happens to the 3D view, the player can always continue
+  safety = setTimeout(showForm, 9000);
+
+  try {
+    const ctx = cineRenderer();
+    const { renderer, camera } = ctx;
+    scene = ctx.scene;
+    const dom = renderer.domElement;
+    const holder = overlay.querySelector('.hatch-canvas');
+    const sz = Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.66);
+    renderer.setSize(sz, sz, false);
+    dom.style.width = dom.style.height = sz + 'px';
+    holder.appendChild(dom);
+
+    stage = new THREE.Group();
+    scene.add(stage);
+    const egg = buildEgg(eggId);
+    egg.scale.setScalar(2.0);
+    stage.add(egg);
+    const petModel = buildPet({ ...pet, age: 0 }, {});
+    petModel.scale.setScalar(0.001);
+    stage.add(petModel);
+    camera.position.set(0, 1.5, 5.6);
+    camera.lookAt(0, 0.95, 0);
+    const eggMat = egg.userData.mesh.material;
+    eggMat.emissive = new THREE.Color(rar.color);
+    eggMat.emissiveIntensity = 0;
+    const shells = [];
+
+    let t = 0, phase = 0, crackAt = 2.6, wobT = 0, last = performance.now();
+    const ord = rar.order;
+    overlay.addEventListener('pointerdown', () => { if (phase === 0) { crackAt -= 0.3; wobT = 0; sfx('wobble'); } });
+    const loop = () => {
+      if (done) return;
+      try {
+        const now = performance.now();
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        t += dt;
+        if (phase === 0) {
+          const k = Math.min(1, t / crackAt);
+          wobT -= dt;
+          if (wobT <= 0) { wobT = 0.45 - k * 0.3; sfx('wobble'); }
+          egg.rotation.z = Math.sin(t * (8 + k * 30)) * (0.08 + k * 0.32);
+          egg.position.y = Math.abs(Math.sin(t * 10)) * k * 0.15;
+          if (ord >= 2) eggMat.emissiveIntensity = Math.max(0, (k - 0.5) * 2) * (0.6 + 0.4 * Math.sin(t * 20));
+          if (t >= crackAt) {
+            phase = 1; t = 0;
+            sfx('crack');
+            overlay.classList.add('flash');
+            egg.visible = false;
+            for (let i = 0; i < 8; i++) {
+              const sh = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6, 0, Math.PI), eggMat);
+              sh.position.set(0, 1.0, 0);
+              sh.userData.v = new THREE.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 3, (Math.random() - 0.5) * 3);
+              sh.userData.r = new THREE.Vector3(Math.random() * 6, Math.random() * 6, 0);
+              stage.add(sh); shells.push(sh);
+            }
+            setTimeout(() => sfx('reveal', ord), 120);
+            overlay.classList.add('revealed');
+            if (ord >= 3) sdk.happytime();
+            if (ord >= 4) overlay.classList.add('legendary');
+          }
+        } else {
+          const k = Math.min(1, t / 0.9);
+          petModel.scale.setScalar(Math.max(0.001, 1.9 * easeOutElastic(k)));
+          petModel.rotation.y = t < 1.2 ? (1 - k) * Math.PI * 2 : Math.sin(t * 0.8) * 0.5;
+          animatePet(petModel, dt, { speed: 0, state: t < 2.4 ? 'happy' : 'idle' });
+          for (const sh of shells) {
+            sh.userData.v.y -= 12 * dt;
+            sh.position.addScaledVector(sh.userData.v, dt);
+            sh.rotation.x += sh.userData.r.x * dt; sh.rotation.y += sh.userData.r.y * dt;
+          }
+          if (t > 1.0 && phase === 1) { phase = 2; showForm(); }
+        }
+        renderer.render(scene, camera);
+      } catch (e) {
+        console.error('hatch cinematic', e);
+        showForm();
+        return;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+  } catch (e) {
+    // 3D setup failed: still reveal the result so the game never gets stuck
+    console.error('hatch cinematic setup', e);
+    showForm();
+  }
 }

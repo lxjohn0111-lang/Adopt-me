@@ -121,7 +121,8 @@ export class Player {
     this.vel.x = damp(this.vel.x, wx * speed, accel, dt);
     this.vel.z = damp(this.vel.z, wz * speed, accel, dt);
 
-    const flyPet = this.mount && this.mount.rec.fly;
+    const flyPet = this.mount && this.mount.rec.fly && !G.inHouse; // no flying through the roof
+    if (G.inHouse && this.flying) this.flying = false;
     if (!blocked && takeAction('jump')) {
       if (flyPet && !this.flying) { this.flying = true; this.vel.y = 8; sfx('whoosh'); G.state.stats.flights++; emit('fly'); }
       else if (this.onGround && !this.flying) { this.vel.y = JUMP_V; this.onGround = false; sfx('jump'); }

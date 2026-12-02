@@ -15,6 +15,7 @@ import { ensureTraders, evaluate, doTrade, TRADER_MOOD } from '../game/trade.js'
 import { TRADER_NAMES } from '../game/npcs.js';
 import { HAIR_STYLES, SKIN_TONES, HAIR_COLORS, CLOTH_COLORS } from '../models/avatar.js';
 import { ZONE_INFO } from '../world/town.js';
+import { canHatch } from '../game/hatch.js';
 
 const rc = (r) => RARITY[r].color;
 const oddsHtml = (odds) => {
@@ -122,7 +123,8 @@ function furnitureStore(tab0) {
         const f = FURNITURE[d.id];
         if (!buy(f.cur || 'coins', f.price)) return;
         G.state.furniture[d.id] = (G.state.furniture[d.id] || 0) + 1;
-        toast(`${f.name} sent to your house!`, { color: '#4f9a5a', sub: 'Go home and press Build to place it' });
+        toast(`${f.name} sent to your house!`, { color: '#4f9a5a', sub: G.buildMode ? 'Pick it in the build bar to place it' : 'Go home and press Build to place it' });
+        refreshBuild();
       }
       if (a === 'wall' || a === 'floor') {
         const list = a === 'wall' ? WALLPAPERS : FLOORS, owned = a === 'wall' ? h.wallsOwned : h.floorsOwned;
@@ -240,10 +242,11 @@ function bag(tab0, sel) {
         }
         case 'usepot': usePotion(d.id, d.uid, mm); return;
         case 'gemhatch': {
-          if (!buy('gems', 15)) return;
           const ent = G.pets.find((p) => p.rec.uid === d.uid);
+          if (!canHatch(ent)) { toast('This egg is already hatching!', { color: '#ffcf3a' }); return; }
+          if (!buy('gems', 15)) return;
           mm.close();
-          if (ent) G.hatchEgg(ent);
+          G.hatchEgg(ent);
           return;
         }
         case 'hold': G.holdToy(s.heldToy === d.id ? null : d.id); refreshTasks(); break;
@@ -337,11 +340,19 @@ function mapPanel() {
   });
 }
 
+let teleporting = false;
 async function teleport(id) {
   const z = G.world.zones[id];
-  if (!z) return;
+  if (!z || teleporting) return;
   if (G.inHouse && id === 'home') return;
-  await sdk.midgame();
+  if (G.buildMode) closeBuild();
+  teleporting = true;
+  try { await sdk.midgame(); } finally { teleporting = false; }
+  if (id === 'home') {
+    if (G.player.mount) G.toggleRide(G.player.mount.rec.uid);
+    G.house.enter(true);
+    return;
+  }
   if (G.inHouse) G.house.exit();
   if (G.player.mount) G.toggleRide(G.player.mount.rec.uid);
   const a = Math.atan2(-z.z, -z.x);
@@ -485,10 +496,11 @@ function wheel() {
       x.beginPath(); x.arc(200, 200, R, 0, Math.PI * 2); x.lineWidth = 8; x.strokeStyle = '#2b2350'; x.stroke();
     },
     onAct: async (a) => {
-      if (spinning) return;
-      if (a === 'adspin') { const ok = await sdk.rewarded(); if (!ok) { toast('Ad not available right now, try again soon!', { color: '#ffcf3a' }); return; } }
-      if (a !== 'spin' && a !== 'adspin') return;
+      if (spinning || (a !== 'spin' && a !== 'adspin')) return;
+      if (a === 'spin' && !wheelReady()) return;
+      if (a === 'adspin' && !wheelAdSpinsLeft()) return;
       spinning = true;
+      if (a === 'adspin') { const ok = await sdk.rewarded(); if (!ok) { spinning = false; toast('Ad not available right now, try again soon!', { color: '#ffcf3a' }); return; } }
       const idx = spinWheel(a === 'adspin');
       const n = WHEEL_PRIZES.length;
       const target = 360 - ((idx + 0.5) / n) * 360 + (Math.random() - 0.5) * (300 / n);
@@ -624,9 +636,10 @@ function boost() {
       ${G.state.boosts.coin2x > Date.now() ? `<p style="text-align:center" class="muted">Active: ${fmtTime((G.state.boosts.coin2x - Date.now()) / 1000)} left — watching adds 10 more minutes (max 30).</p>` : ''}
       <div class="row" style="justify-content:center"><button class="btn btn-purple" data-act="watch">${ICON.ad.replace('<svg', '<svg class="ico"')} Watch ad</button></div>`,
     onAct: async (a) => {
-      if (a !== 'watch') return;
+      if (a !== 'watch' || m.closed) return;
       const ok = await sdk.rewarded();
       if (!ok) { toast('No ad available right now. Try again later!', { color: '#ffcf3a' }); return; }
+      if (m.closed) return;
       const b = G.state.boosts;
       b.coin2x = Math.min(Date.now() + 30 * 60000, Math.max(b.coin2x, Date.now()) + 10 * 60000);
       bigToast('2x COINS!', 'Your pets earn double for 10 minutes', '#ffb52e');
@@ -648,8 +661,12 @@ function freeGems() {
     },
     onAct: async (act) => {
       if (act !== 'watch') return;
+      const a = G.state.ads;
+      if (a.day !== dayKey()) { a.day = dayKey(); a.gems = 0; }
+      if (a.gems >= 5) return;
       const ok = await sdk.rewarded();
       if (!ok) { toast('No ad available right now. Try again later!', { color: '#ffcf3a' }); return; }
+      if (G.state.ads.gems >= 5) return;
       G.state.ads.gems++;
       addGems(5, { pos: G.player.pos.clone().setY(G.player.pos.y + 2) });
       sfx('coins');
@@ -661,9 +678,10 @@ function freeGems() {
 
 async function hatchNow(uid) {
   const ent = G.pets.find((p) => p.rec.uid === uid);
-  if (!ent || !ent.isEgg || ent.rec.adUsed) return;
+  if (!canHatch(ent) || ent.rec.adUsed || G.cinematic) return;
   const ok = await sdk.rewarded();
   if (!ok) { toast('No ad available right now — try again soon!', { color: '#ffcf3a' }); return; }
+  if (!canHatch(ent) || ent.rec.adUsed) return; // hatched by a task while the ad played
   ent.rec.adUsed = true;
   G.hatchEgg(ent);
 }

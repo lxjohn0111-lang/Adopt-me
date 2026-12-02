@@ -322,9 +322,9 @@ export function refreshPets() {
     if (ent.isEgg) {
       const e = EGGS[r.egg];
       html += `<div class="pcard" style="--rc:#ffcf3a">
-        <div class="top" data-act="petcard" data-uid="${r.uid}"><img src="${eggThumb(r.egg)}"><div><div class="nm">${esc(e.name)}</div><div class="ag">Hatches in ${r.need - r.prog} task${r.need - r.prog === 1 ? '' : 's'}</div></div></div>
+        <div class="top" data-act="petcard" data-uid="${r.uid}"><img src="${eggThumb(r.egg)}"><div><div class="nm">${esc(e.name)}</div><div class="ag">${ent.hatched ? 'Hatching!' : `Hatches in ${r.need - r.prog} task${r.need - r.prog === 1 ? '' : 's'}`}</div></div></div>
         <div class="bar"><i style="width:${(r.prog / r.need) * 100}%"></i><b>${r.prog}/${r.need}</b></div>
-        ${!r.adUsed ? `<div class="acts"><button class="btn btn-purple btn-xs" data-act="hatchnow" data-uid="${r.uid}">${ICON.ad} Hatch now</button></div>` : ''}
+        ${!r.adUsed && !ent.hatched ? `<div class="acts"><button class="btn btn-purple btn-xs" data-act="hatchnow" data-uid="${r.uid}">${ICON.ad} Hatch now</button></div>` : ''}
       </div>`;
     } else {
       const sp = SPECIES[r.sp];
@@ -371,6 +371,7 @@ export function navigateTo(pos, label) {
 
 // ---------------------------------------------------------------- level up
 export function levelUp(level, coins, gems, unlock) {
+  if (G.cinematic) { setTimeout(() => levelUp(level, coins, gems, unlock), 600); return; }
   document.querySelectorAll('.lvup').forEach((e) => e.remove());
   const d = document.createElement('div');
   d.className = 'lvup';

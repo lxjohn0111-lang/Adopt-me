@@ -9,16 +9,20 @@ import { spawnTask } from './tasks.js';
 
 const WHEEL_COOLDOWN = 3 * 3600 * 1000;
 
-export function initQuests() {
+// Update the login streak for today (also when the game stays open past midnight).
+export function touchLogin() {
   const s = G.state;
   const today = dayKey();
-  // login streak
   if (s.daily.loginDay !== today) {
     const gap = s.daily.loginDay ? daysBetween(s.daily.loginDay, today) : 1;
     s.daily.streak = gap === 1 ? s.daily.streak + 1 : 1;
     s.daily.loginDay = today;
     s.stats.bestStreak = Math.max(s.stats.bestStreak || 0, s.daily.streak);
   }
+}
+
+export function initQuests() {
+  touchLogin();
   rollDailyQuests();
   // hook events -> quest progress
   const bump = (ev, n = 1) => {
@@ -97,9 +101,10 @@ export function claimDailyBonus() {
 
 // --- login calendar
 export function loginClaimable() { return G.state.daily.claimedDay !== dayKey(); }
-export function loginDayIndex() { return (Math.max(1, G.state.daily.streak) - 1) % 7; }
+export function loginDayIndex() { touchLogin(); return (Math.max(1, G.state.daily.streak) - 1) % 7; }
 export function claimLogin(double = false) {
   const s = G.state;
+  touchLogin();
   if (!loginClaimable()) return null;
   s.daily.claimedDay = dayKey();
   const r = LOGIN_REWARDS[loginDayIndex()];
@@ -143,15 +148,26 @@ export function grantWheel(idx) {
 
 // --- onboarding
 export function onboardStep() { return ONBOARD[G.state.onboard] || null; }
+const FEED_STEP = ONBOARD.findIndex((o) => o.id === 'feed');
+function skipToFeed() {
+  G.state.onboard = Math.max(G.state.onboard, FEED_STEP);
+  G.onboardHold = false;
+}
 export function onboardStart() {
   const s = G.state;
   if (G.cinematic) { setTimeout(onboardStart, 700); return; }
-  if (s.onboard >= ONBOARD.length) return;
-  const step = ONBOARD[s.onboard];
+  G.onboardHold = false;
+  if (s.onboard >= ONBOARD.length) { G.ui && G.ui.refreshQuests(); return; }
+  let step = ONBOARD[s.onboard];
   // First two steps: the starter egg gets scripted tasks.
-  const egg = G.pets.find((p) => p.isEgg && p.rec.starter);
-  if (step.id === 'egg1' && egg && !egg.tasks.length) { G.onboardHold = true; spawnTask(egg, 'thirsty'); }
-  if (step.id === 'egg2' && egg && !egg.tasks.some((t) => t.type === 'bored')) { G.onboardHold = true; spawnTask(egg, 'bored'); }
+  if (step.id === 'egg1' || step.id === 'egg2') {
+    const rec = s.eggs.find((e) => e.starter);
+    if (!rec) { skipToFeed(); step = ONBOARD[s.onboard]; } // already hatched (e.g. "Hatch now")
+    else if (!s.equipped.includes(rec.uid) && !G.equip(rec.uid)) { skipToFeed(); step = ONBOARD[s.onboard]; }
+  }
+  const egg = G.pets.find((p) => p.isEgg && p.rec.starter && !p.hatched);
+  if (step.id === 'egg1' && egg) { G.onboardHold = true; if (!egg.tasks.length) spawnTask(egg, 'thirsty'); }
+  if (step.id === 'egg2' && egg) { G.onboardHold = true; if (!egg.tasks.some((t) => t.type === 'bored')) spawnTask(egg, 'bored'); }
   if (step.id === 'feed') {
     const pet = G.pets.find((p) => !p.isEgg);
     if (pet && !pet.tasks.some((t) => t.type === 'hungry')) { spawnTask(pet, 'hungry'); }
@@ -178,7 +194,10 @@ function onboardCheck(ev, arg) {
   const step = onboardStep();
   if (!step) return;
   switch (step.id) {
-    case 'egg1': if (ev === 'task') advance(); break;
+    case 'egg1':
+      if (ev === 'hatch') { skipToFeed(); setGuide(null); G.ui && G.ui.refreshQuests(); setTimeout(onboardStart, 900); }
+      else if (ev === 'task') advance();
+      break;
     case 'egg2': if (ev === 'firsthatch' || ev === 'hatch') advance(); break;
     case 'feed': if (ev === 'feed') advance(); break;
     case 'pat': if (ev === 'pat') advance(); break;

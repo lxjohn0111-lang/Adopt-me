@@ -17,6 +17,7 @@ import { initGuide, updateGuide, setGuide } from './game/guide.js';
 import { initTasks, updateTasks, spawnTask, completeTask, feedTask } from './game/tasks.js';
 import { Player, buildToy } from './game/player.js';
 import { PetEntity } from './game/petEntity.js';
+import { buildPet as buildPetModel } from './models/pet.js';
 import { House } from './game/house.js';
 import { NPCs } from './game/npcs.js';
 import { Collectibles } from './game/collectibles.js';
@@ -30,12 +31,12 @@ import { initHUD, updateHUD, refreshPets, refreshTasks, refreshActions } from '.
 import { initPanels } from './ui/panels.js';
 import { closeTopModal, toast, bigToast, ICON } from './ui/core.js';
 import { ITEMS } from './data/items.js';
-import { SPECIES, GLOW_NAMES, petDisplayName } from './data/pets.js';
+import { SPECIES, SPECIES_LIST, GLOW_NAMES, petDisplayName } from './data/pets.js';
 import { petSlots, ONBOARD } from './data/quests.js';
 import { isMobile, nextFrame, fmt, clamp } from './util.js';
 import { heightAt } from './world/terrain.js';
 
-if (location.search.includes('debug')) { window.G = G; window.DBG = { spawnTask: (...a) => spawnTask(...a), completeTask: (...a) => completeTask(...a), feedTask: (...a) => feedTask(...a), addXP: (n) => addXP(n), newPetRecord: (...a) => newPetRecord(...a) }; }
+if (location.search.includes('debug')) { window.G = G; window.DBG = { spawnTask: (...a) => spawnTask(...a), completeTask: (...a) => completeTask(...a), feedTask: (...a) => feedTask(...a), addXP: (n) => addXP(n), newPetRecord: (...a) => newPetRecord(...a), buildPet: (...a) => buildPetModel(...a), species: () => SPECIES_LIST.map((s) => s.id) }; }
 const loaderEl = document.getElementById('loader');
 const fillEl = loaderEl.querySelector('.fill');
 const tipEl = loaderEl.querySelector('.tip');
@@ -164,9 +165,12 @@ function welcomeBack() {
   el.innerHTML = `<h3>Welcome back! 💕</h3><p style="margin:4px 0 10px;font-weight:600">Your pets missed you and found <b>${fmt(coins)} coins</b> while you were away!</p>
     <div class="row" style="justify-content:center"><button class="btn btn-green" data-w="1">Collect</button><button class="btn btn-purple" data-w="3">${ICON.ad.replace('<svg', '<svg class="ico"')} Collect x3</button></div>`;
   document.getElementById('ui').appendChild(el);
+  let claimed = false;
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-w]');
-    if (!b) return;
+    if (!b || claimed) return;
+    claimed = true; // one payout only, even on double clicks
+    el.querySelectorAll('button').forEach((x) => { x.disabled = true; });
     let mult = 1;
     if (b.dataset.w === '3') { const ok = await sdk.rewarded(); mult = ok ? 3 : 1; }
     el.remove();
@@ -187,6 +191,7 @@ G.rebuildPets = () => {
   if (s.equipped.length > slots) s.equipped.length = slots;
   // remove entities no longer equipped (or whose record changed type)
   for (const ent of G.pets.slice()) {
+    if (ent.revealUid && G.pendingReveal.has(ent.revealUid) && s.equipped.includes(ent.revealUid)) continue;
     const rec = findRec(ent.rec.uid);
     if (!s.equipped.includes(ent.rec.uid) || !rec) {
       if (G.player && G.player.mount === ent) G.toggleRide(ent.rec.uid);
@@ -195,6 +200,7 @@ G.rebuildPets = () => {
     }
   }
   s.equipped.forEach((u, i) => {
+    if (G.pendingReveal.has(u)) { const egg = G.pets.find((p) => p.revealUid === u); if (egg) { egg.slot = i; return; } }
     let ent = G.pets.find((p) => p.rec.uid === u);
     if (!ent) { ent = new PetEntity(findRec(u), i); G.pets.push(ent); }
     ent.slot = i;
@@ -240,7 +246,7 @@ G.toggleRide = (uid) => {
   }
   if (!ent || ent.isEgg || !(ent.rec.ride || ent.rec.fly)) return;
   if (pl.board) pl.setGear(null);
-  ent.busy = null; ent.fetch = null;
+  ent.clearActivities();
   ent.setRiding(true);
   pl.mount = ent;
   sfx('whoosh');
@@ -297,7 +303,8 @@ function updateThrown(dt) {
     scene.remove(thrown.mesh);
     sfx('squeak');
     G.fx.burst(thrown.to, 'dust', 5);
-    for (const f of thrown.fetchers) f.startFetch(thrown.to, thrown.toy);
+    // only pets that are still out with you (and free) chase the toy
+    for (const f of thrown.fetchers) if (G.pets.includes(f) && !f.riding && !f.busy && !f.isEgg) f.startFetch(thrown.to, thrown.toy);
     thrown = null;
   }
 }
@@ -327,7 +334,12 @@ G.fuse = (uids) => {
   G.save();
   return rec;
 };
-G.resetAll = () => { wipeState(); G.state = null; setTimeout(() => location.reload(), 100); };
+G.resetAll = () => {
+  G.resetting = true;
+  G.save = () => {};
+  wipeState();
+  setTimeout(() => location.reload(), 100);
+};
 G.applyQuality = () => {};
 
 // click/tap on a pet = head pat
@@ -369,13 +381,24 @@ function frame(now) {
   if (dt > 0.1) dt = 0.1;
   if (dt <= 0) return;
   if (G.timeScale) dt *= G.timeScale;
-  if (G.adPlaying) return;
+  if (G.adPlaying || G.resetting) return;
+  try { step(dt); } catch (e) {
+    // never let one bad frame freeze the game; report each distinct error once
+    if (!frameErrors.has(e.message)) { frameErrors.add(e.message); console.error('frame error', e); }
+  }
+}
+const frameErrors = new Set();
+function step(dt) {
   G.time += dt;
   G.dt = dt;
   G.state.playTime += dt;
 
   pollInput();
-  if (takeAction('escape')) { if (G.buildMode) G.ui.closeBuild(); else closeTopModal(); }
+  if (takeAction('escape')) { if (G.buildMode && !G.modalCount) G.ui.closeBuild(); else closeTopModal(); }
+  if (G.modalCount && !G.cinematic) {
+    // B / M toggle their panels closed again
+    if (takeAction('bag') || takeAction('map')) closeTopModal();
+  }
   if (!G.modalCount && !G.cinematic) {
     if (takeAction('bag')) G.ui.open('bag');
     if (takeAction('map')) G.ui.open('map');
@@ -387,7 +410,8 @@ function frame(now) {
       if (r) G.toggleRide(r.rec.uid); else toast('Use a Saddle or Wing Potion on a pet to ride it!', { color: '#ffcf3a' });
     }
   } else {
-    input.actions.delete('jump');
+    // keys pressed while a menu/cinematic is open must not fire after it closes
+    input.actions.clear();
   }
 
   // day / night (days are long, nights short and cozy)

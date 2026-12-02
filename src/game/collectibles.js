@@ -6,6 +6,7 @@ import { glowTexture } from '../gfx/builder.js';
 import { addCoins, addGems, giveItem, addEgg, checkAchievements } from './progress.js';
 import { ITEMS } from '../data/items.js';
 import { sfx } from '../audio.js';
+import { setGuide, guideTarget } from './guide.js';
 import { pick, rand } from '../util.js';
 
 // [x, z, mode]  mode: g = ground, r = rooftop/top surface, number = absolute height
@@ -104,6 +105,8 @@ export class Collectibles {
   }
   removeGift() {
     if (!this.gift) return;
+    const gt = guideTarget();
+    if (gt && Math.abs(gt.x - this.gift.x) < 0.01 && Math.abs(gt.z - this.gift.z) < 0.01) setGuide(null);
     this.scene.remove(this.gift.g);
     this.gift = null;
   }
