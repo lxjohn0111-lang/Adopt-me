@@ -23,9 +23,14 @@ const v3 = new THREE.Vector3();
 export function initHUD() {
   root = document.getElementById('ui');
   if (isTouch()) root.classList.add('touch');
+  // phones/tablets get a dedicated portrait layout; re-evaluated on rotate/resize
+  const orient = () => root.classList.toggle('portrait', window.innerHeight > window.innerWidth * 1.05);
+  orient();
+  window.addEventListener('resize', orient);
+  window.addEventListener('orientationchange', () => setTimeout(orient, 200));
   root.insertAdjacentHTML('beforeend', `
     <div class="layer-world" id="world-layer"></div>
-    <div class="hud-tl">
+    <div class="hud-tl" id="h-left">
       <div class="pill-row">
         <div class="pill" id="h-coins"><span class="pi">${ICON.coin}</span><b>0</b></div>
         <div class="pill" id="h-gems"><span class="pi">${ICON.gem}</span><b>0</b><button class="plus" data-act="gems" title="Free gems">+</button></div>
@@ -35,32 +40,32 @@ export function initHUD() {
         <button class="btn btn-yellow btn-sm boost" id="h-boost" data-act="boost"></button>
       </div>
       <div class="tracker" id="h-tracker" data-act="quests"></div>
-    </div>
-    <div class="side" id="h-side">
-      <button class="sbtn" data-act="bag">${ICON.bag}<span>Backpack</span><i class="dot" id="d-bag"></i></button>
-      <button class="sbtn" data-act="pets">${ICON.paw}<span>Pets</span></button>
-      <button class="sbtn" data-act="map">${ICON.map}<span>Map</span></button>
-      <button class="sbtn" data-act="journal">${ICON.book}<span>Journal</span></button>
-      <button class="sbtn" data-act="quests">${ICON.quest}<span>Quests</span><i class="dot" id="d-quests"></i></button>
-      <button class="sbtn" data-act="daily">${ICON.cal}<span>Daily</span><i class="dot" id="d-daily">!</i></button>
-      <button class="sbtn" data-act="wheel">${ICON.wheel}<span>Spin</span><i class="dot" id="d-wheel">!</i></button>
-      <button class="sbtn" data-act="home">${ICON.home}<span>Home</span></button>
-    </div>
-    <div class="hud-tr">
-      <div class="minimap" id="h-mini" data-act="map"><canvas width="170" height="170"></canvas><div class="n">N</div><div class="zone-lbl" id="h-zone"></div></div>
-      <div class="tr-btns">
-        <button class="rbtn" data-act="mute" id="h-mute">${ICON.sound}</button>
-        <button class="rbtn" data-act="settings">${ICON.gear}</button>
+      <div class="side" id="h-side">
+        <button class="sbtn" data-act="bag" title="Backpack (B)">${ICON.bag}<span>Backpack</span><i class="dot" id="d-bag"></i></button>
+        <button class="sbtn" data-act="pets" title="Pets">${ICON.paw}<span>Pets</span></button>
+        <button class="sbtn" data-act="map" title="Map (M)">${ICON.map}<span>Map</span></button>
+        <button class="sbtn" data-act="journal" title="Journal">${ICON.book}<span>Journal</span></button>
+        <button class="sbtn" data-act="quests" title="Quests">${ICON.quest}<span>Quests</span><i class="dot" id="d-quests"></i></button>
+        <button class="sbtn" data-act="daily" title="Daily rewards">${ICON.cal}<span>Daily</span><i class="dot" id="d-daily">!</i></button>
+        <button class="sbtn" data-act="wheel" title="Lucky wheel">${ICON.wheel}<span>Spin</span><i class="dot" id="d-wheel">!</i></button>
+        <button class="sbtn" data-act="home" title="Go home">${ICON.home}<span>Home</span></button>
+      </div>
+      <div class="house-btns" id="h-house" style="display:none">
+        <button class="btn btn-orange" data-act="build">${ICON.hammer} Build</button>
+        <button class="btn btn-blue" data-act="exithouse">🚪 Leave</button>
       </div>
     </div>
-    <div class="tasks" id="h-tasks"></div>
+    <div class="hud-tr" id="h-right">
+      <div class="minimap" id="h-mini" data-act="map"><canvas width="170" height="170"></canvas><div class="n">N</div><div class="zone-lbl" id="h-zone"></div></div>
+      <div class="tr-btns">
+        <button class="rbtn" data-act="mute" id="h-mute" title="Sound">${ICON.sound}</button>
+        <button class="rbtn" data-act="settings" title="Settings">${ICON.gear}</button>
+      </div>
+      <div class="tasks" id="h-tasks"></div>
+    </div>
     <div class="petbar" id="h-petbar"></div>
     <div class="actions" id="h-actions"></div>
     <div class="prompt" id="h-prompt"><div class="key">${isTouch() ? '👆' : 'E'}</div><span></span></div>
-    <div class="house-btns" id="h-house" style="display:none">
-      <button class="btn btn-orange" data-act="build">${ICON.hammer} Build</button>
-      <button class="btn btn-blue" data-act="exithouse">🚪 Leave House</button>
-    </div>
     <div class="joy" id="h-joy"><div class="knob"></div></div>
   `);
   els = {

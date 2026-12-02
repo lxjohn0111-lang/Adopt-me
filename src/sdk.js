@@ -8,6 +8,10 @@ function safe(fn, fallback) {
   try { return fn(); } catch (e) { console.warn('[sdk]', e); return fallback; }
 }
 
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
+function lsRemove(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+
 const MIDGAME_COOLDOWN = 3.5 * 60 * 1000;   // our own pacing on top of CrazyGames'
 const MIDGAME_GRACE = 2.5 * 60 * 1000;      // never in the first minutes of a session
 
@@ -107,28 +111,46 @@ export const sdk = {
     });
   },
 
-  // ---- persistence: Data module (cloud-synced for logged-in players) with localStorage fallback
-  async getItem(key) {
+  // ---- persistence
+  // On CrazyGames the Data module is the only store: it syncs to the cloud for
+  // logged-in players and CrazyGames keeps guest data locally itself. Raw
+  // localStorage is used only when the SDK isn't there (local dev, artifact
+  // build) or when the Data module is disabled (the "Does your game save
+  // progress?" toggle in the submission form is off).
+  dataOk() {
     const s = api();
-    if (this.ready && s && s.data) {
+    return !!(this.ready && !this.dataBroken && s && s.data);
+  },
+  dataFailed(e) {
+    this.dataBroken = true;
+    console.warn('[sdk] Data module unavailable, falling back to localStorage. Enable "Does your game save progress?" in the CrazyGames submission.', e);
+  },
+  async getItem(key) {
+    if (this.dataOk()) {
       try {
-        const v = await s.data.getItem(key);
-        if (v !== null && v !== undefined) return v;
-      } catch (e) { console.warn('[sdk] data.getItem', e); }
+        const data = api().data;
+        let v = await data.getItem(key);
+        if (v === null || v === undefined) {
+          // one-time migration of a save made before the Data module was used
+          const old = lsGet(key);
+          if (old !== null) { data.setItem(key, old); lsRemove(key); v = old; }
+        }
+        return v === undefined ? null : v;
+      } catch (e) { this.dataFailed(e); }
     }
-    try { return localStorage.getItem(key); } catch (e) { return null; }
+    return lsGet(key);
   },
   setItem(key, value) {
-    const s = api();
-    if (this.ready && s && s.data) {
-      try { s.data.setItem(key, value); } catch (e) { console.warn('[sdk] data.setItem', e); }
+    if (this.dataOk()) {
+      try { api().data.setItem(key, value); return; } catch (e) { this.dataFailed(e); }
     }
-    try { localStorage.setItem(key, value); } catch (e) { /* storage blocked */ }
+    lsSet(key, value);
   },
   removeItem(key) {
-    const s = api();
-    if (this.ready && s && s.data) safe(() => s.data.removeItem(key));
-    try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+    if (this.dataOk()) {
+      try { api().data.removeItem(key); } catch (e) { this.dataFailed(e); }
+    }
+    lsRemove(key);
   },
 
   async fetchUser() {

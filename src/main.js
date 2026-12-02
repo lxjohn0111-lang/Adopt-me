@@ -48,7 +48,10 @@ async function progress(p) {
   await nextFrame();
 }
 
+// ?capture: used to record store videos/covers at full output resolution
+const CAPTURE = location.search.includes('capture');
 function resolveQuality(q) {
+  if (CAPTURE) return 'high';
   if (q && q !== 'auto') return q;
   if (isMobile()) return 'low';
   const cores = navigator.hardwareConcurrency || 4;
@@ -74,7 +77,7 @@ async function boot(hotState) {
 
   const canvas = document.getElementById('game');
   renderer = new THREE.WebGLRenderer({ canvas, antialias: G.quality !== 'low', powerPreference: 'high-performance', stencil: false });
-  G.basePR = Math.min(window.devicePixelRatio || 1, G.quality === 'high' ? 1.75 : G.quality === 'medium' ? 1.3 : 1);
+  G.basePR = CAPTURE ? (window.devicePixelRatio || 1) : Math.min(window.devicePixelRatio || 1, G.quality === 'high' ? 1.75 : G.quality === 'medium' ? 1.3 : 1);
   renderer.setPixelRatio(G.basePR);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -447,7 +450,7 @@ function step(dt) {
     const fps = fpsN / fpsAcc;
     fpsAcc = 0; fpsN = 0;
     if (fps < 38) slowT++; else slowT = 0;
-    if (slowT >= 2 && renderer.getPixelRatio() > 0.7) { renderer.setPixelRatio(Math.max(0.7, renderer.getPixelRatio() - 0.2)); slowT = 0; }
+    if (slowT >= 2 && renderer.getPixelRatio() > 0.7 && !CAPTURE) { renderer.setPixelRatio(Math.max(0.7, renderer.getPixelRatio() - 0.2)); slowT = 0; }
   }
 }
 

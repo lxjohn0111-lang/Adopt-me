@@ -443,8 +443,9 @@ export function buildPet(rec, opts = {}) {
     const hat = buildHat(rec.acc);
     const hs = sp.t === 'bird' ? 0.32 : sp.t === 'blob' ? 0.45 : 0.35;
     hat.scale.setScalar(hs);
-    hat.position.set(0, sp.t === 'blob' ? 0.3 : 0.26, sp.t === 'blob' ? -0.12 : -0.02);
-    if (sp.t === 'blob') P.body.add(hat), hat.position.set(0, 0.8, 0); else P.face.add(hat);
+    // hats are modelled for a head of radius 1; seat them on the pet's crown
+    if (sp.t === 'blob') { P.body.add(hat); hat.position.set(0, 0.6, 0.02); }
+    else { P.face.add(hat); hat.position.set(0, sp.t === 'bird' ? 0.08 : 0.1, -0.02); }
   }
   const age = rec.age || 0;
   const s = AGE_SCALE[age] * (sp.size || 1) * (opts.scale || 1);

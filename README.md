@@ -10,14 +10,19 @@ Everything is procedural: every pet, building, prop, sound effect and song is ge
 npm install
 npm run dev        # local dev server with hot reload
 npm run build      # production build -> dist/
-npm run zip        # build + pawtopia-crazygames.zip (ready to upload)
+npm run zip        # build + crazygames-upload/pawtopia-crazygames.zip
 ```
 
 ## Uploading to CrazyGames
 
-1. `npm run zip`
-2. In the CrazyGames Developer Portal, create a new HTML5 game and upload `pawtopia-crazygames.zip`. It contains `index.html` at the root and every path is relative.
-3. Use the portal's **SDK preview / QA tool** to check that ads, the loading events and saving all work.
+Everything for the submission is in **[`crazygames-upload/`](crazygames-upload/)**:
+
+- `pawtopia-crazygames.zip`: the game, with `index.html` at the root of the zip
+- `videos/`: 18-second preview videos, landscape 1920×1080 (16:9) and portrait 1080×1620 (2:3)
+- `covers/`: landscape 1920×1080, portrait 800×1200 and square 800×800
+- `listing.md`: the description, controls text and submission-form answers
+
+`npm run zip` rebuilds the zip into that folder. In the submission form, set **"Does your game save progress?" → Yes**. Otherwise CrazyGames disables the Data module that the save system uses.
 
 ### SDK integration (`src/sdk.js`)
 
@@ -30,7 +35,7 @@ npm run zip        # build + pawtopia-crazygames.zip (ready to upload)
 | Midgame ads | Only at natural breaks: teleporting via the map, entering your house, after a hatch celebration (from the 3rd hatch on). Our own 3.5-minute cooldown and a 2.5-minute grace period at session start apply on top of CrazyGames' own pacing |
 | Rewarded ads | 2× coins for 10 minutes, +5 free gems (5 per day), double the daily login reward, extra wheel spins (5 per day), instant egg hatch (once per egg), new trader stock, ×3 offline earnings |
 | Audio | Muted during ads; follows `settings.muteAudio` and its change listener |
-| Data module | Progress is saved through `SDK.data`, so it syncs to the cloud for logged-in players, with `localStorage` as fallback |
+| Data module | Progress is saved **only** through `SDK.data` on CrazyGames. It syncs to the cloud for logged-in players, and CrazyGames keeps guest saves itself. An older browser-storage save is migrated into it once. Plain `localStorage` is used only when the SDK is absent (local dev, artifact build) or the Data module is disabled |
 | User module | A fresh save uses the player's CrazyGames username as their in-game name |
 
 The game also runs without the SDK, for example offline or in local dev. When the SDK is missing, rewarded ads are simulated so every flow can be tested.
