@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "zip": "npm run build && rm -f crazygames-upload/pawtopia-crazygames.zip && cd dist && zip -qr ../crazygames-upload/pawtopia-crazygames.zip . && cd .. && unzip -l crazygames-upload/pawtopia-crazygames.zip | head -5",
+    "zip": "node scripts/build-single.mjs",
     "artifact": "node scripts/build-artifact.mjs"
   },
   "dependencies": {

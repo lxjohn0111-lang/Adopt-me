@@ -4,7 +4,8 @@ Everything needed for the CrazyGames Developer Portal submission.
 
 | File | What it is | Spec |
 |---|---|---|
-| `pawtopia-crazygames.zip` | The game build. `index.html` sits at the root of the zip, all paths are relative | HTML5, CrazyGames SDK v3 |
+| `index.html` | **The whole game in one file**: JS, CSS and fonts are embedded, so there's no `assets/` folder. Only the CrazyGames SDK script is loaded from CrazyGames | HTML5, CrazyGames SDK v3, ~940 KB |
+| `pawtopia-crazygames.zip` | The same `index.html`, zipped (the zip contains only that one file) | ~240 KB |
 | `videos/pawtopia-landscape-1920x1080.mp4` | Landscape preview video | 1920×1080 (16:9), 18 s, 30 fps, H.264, silent |
 | `videos/pawtopia-portrait-1080x1620.mp4` | Portrait preview video | 1080×1620 (2:3), 18 s, 30 fps, H.264, silent |
 | `covers/cover-landscape-1920x1080.png` | Landscape cover | 1920×1080 |
@@ -16,7 +17,7 @@ The videos are real-speed gameplay (no fast-forward), recorded frame by frame fr
 
 ## Submission checklist
 
-1. Upload `pawtopia-crazygames.zip` as an HTML5 game.
+1. Upload `pawtopia-crazygames.zip` (or `index.html` directly) as an HTML5 game.
 2. In the form, set **"Does your game save progress?" → Yes**. Progress is stored with the CrazyGames Data module, which is disabled if this is off (the game then falls back to browser storage only).
 3. Mobile: the game supports both landscape and portrait.
 4. Paste the description and controls from `listing.md`.
@@ -27,5 +28,5 @@ The videos are real-speed gameplay (no fast-forward), recorded frame by frame fr
 
 ```bash
 npm install
-npm run zip      # builds and writes crazygames-upload/pawtopia-crazygames.zip
+npm run zip      # builds the single-file crazygames-upload/index.html and pawtopia-crazygames.zip
 ```

@@ -10,19 +10,20 @@ Everything is procedural: every pet, building, prop, sound effect and song is ge
 npm install
 npm run dev        # local dev server with hot reload
 npm run build      # production build -> dist/
-npm run zip        # build + crazygames-upload/pawtopia-crazygames.zip
+npm run zip        # single-file crazygames-upload/index.html + zip
 ```
 
 ## Uploading to CrazyGames
 
 Everything for the submission is in **[`crazygames-upload/`](crazygames-upload/)**:
 
-- `pawtopia-crazygames.zip`: the game, with `index.html` at the root of the zip
+- `index.html`: the whole game in a single file, with JS, CSS and fonts embedded and no `assets/` folder
+- `pawtopia-crazygames.zip`: the same `index.html`, zipped
 - `videos/`: 18-second preview videos, landscape 1920×1080 (16:9) and portrait 1080×1620 (2:3)
 - `covers/`: landscape 1920×1080, portrait 800×1200 and square 800×800
 - `listing.md`: the description, controls text and submission-form answers
 
-`npm run zip` rebuilds the zip into that folder. In the submission form, set **"Does your game save progress?" → Yes**. Otherwise CrazyGames disables the Data module that the save system uses.
+`npm run zip` rebuilds both (`scripts/build-single.mjs`). In the submission form, set **"Does your game save progress?" → Yes**. Otherwise CrazyGames disables the Data module that the save system uses.
 
 ### SDK integration (`src/sdk.js`)
 
