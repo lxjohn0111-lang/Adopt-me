@@ -5,7 +5,7 @@ Everything needed for the CrazyGames Developer Portal submission.
 | File | What it is | Spec |
 |---|---|---|
 | `index.html` | **The whole game in one file**: JS, CSS and fonts are embedded, so there's no `assets/` folder. Only the CrazyGames SDK script is loaded from CrazyGames | HTML5, CrazyGames SDK v3, ~940 KB |
-| `pawtopia-crazygames.zip` | The same `index.html`, zipped (the zip contains only that one file) | ~240 KB |
+| `pawtopia-crazygames.zip` | The same `index.html`, zipped (the zip contains only that one file) | ~320 KB |
 | `videos/pawtopia-landscape-1920x1080.mp4` | Landscape preview video | 1920×1080 (16:9), 18 s, 30 fps, H.264, silent |
 | `videos/pawtopia-portrait-1080x1620.mp4` | Portrait preview video | 1080×1620 (2:3), 18 s, 30 fps, H.264, silent |
 | `covers/cover-landscape-1920x1080.png` | Landscape cover | 1920×1080 |
